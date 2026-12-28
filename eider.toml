@@ -1,6 +1,6 @@
 [package]
 name = "postgres"
-version = "0.11.0"
+version = "0.11.1"
 eider = "0.11"
 description = "A PostgreSQL client in Eider: wire protocol v3 (SCRAM-SHA-256, MD5, simple and extended queries, prepared statements, transactions, COPY, LISTEN/NOTIFY, cancellation), TLS, a bounded connection pool and typed queries from records (docs/postgres.md)"
 
@@ -13,6 +13,6 @@ uses = ["io"]
 # sslmode=require, verify-ca and verify-full after the SSLRequest handshake (postgres.secure).
 # A release of eider-tls whose own crypto dependency is the toolchain's (its changelog).
 [deps.tls]
-git = "https://github.com/klxdev/eider-tls.git"
-version = "0.11.0"
+git = "https://github.com/eider-lang/eider-tls.git"
+version = "0.11.1"
 uses = ["net", "io", "clock", "fs"]
