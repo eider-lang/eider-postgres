@@ -3,6 +3,12 @@
 eider-postgres's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## Unreleased
+
+- **Breaking, for Eider 0.12**: goes with the typed errors of its standard library and of eider-tls 0.12. A deadline during the TLS
+  handshake is found by its kind, no longer by its text. Nothing changes in what this package offers.
+
+
 ## 0.11.1
 
 - **New address: `https://github.com/eider-lang/eider-postgres.git`** (it was under `klxdev`; eider-lang#314). A package is known by its address, so change

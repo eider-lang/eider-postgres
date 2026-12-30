@@ -4,9 +4,9 @@
 //! eider-tls over it. Every read and write takes a deadline and fails with a
 //! `postgres.Error` (`Timeout` or `Io`). This is the only module that imports eider-tls.
 
+import std.ioerror
 import std.net
 import std.stream
-import std.strings
 import std.time
 import tls.alert
 import tls.client
@@ -17,8 +17,8 @@ import postgres
 
 pub type Link = { fd: stream.Fd, tls: Option[conn.Conn[stream.Fd]] }
 
-fn from_stream(e: stream.Error) -> postgres.Error {
-    let kind = if e.kind == stream.TimedOut { postgres.Timeout } else { postgres.Io }
+fn from_stream(e: ioerror.Error) -> postgres.Error {
+    let kind = if e.kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Io }
     postgres.error(kind, e.message)
 }
 
@@ -103,8 +103,8 @@ pub fn resolve(host: String, port: i32, dl: time.Deadline) -> Result[List[net.Ad
             Ok(addrs)
         }
         Err(m) => {
-            let kind = if strings.contains(m, "deadline") { postgres.Timeout } else { postgres.Io }
-            Err(postgres.error(kind, m))
+            let kind = if m.kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Io }
+            Err(postgres.error(kind, m.message))
         }
     }
 }
@@ -134,7 +134,7 @@ pub fn dial(addrs: List[net.Addr], dl: time.Deadline) -> Result[(Link, net.Addr)
 fn tls_error(e: alert.Error) -> postgres.Error {
     let mut s = String.from("")
     e.show(inout s)
-    let kind = if e.kind == alert.Io && e.io_kind == stream.TimedOut { postgres.Timeout } else { postgres.Tls }
+    let kind = if e.kind == alert.Io && e.io_kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Tls }
     postgres.error(kind, s)
 }
 
@@ -154,13 +154,13 @@ pub fn upgrade(inout l: Link, cfg: postgres.Config, dl: time.Deadline) -> Result
             Some(pem) => {
                 roots = match x509.store_from_pem(pem) {
                     Ok(s) => s
-                    Err(m) => { return Err(postgres.error(postgres.BadConfig, m)) }
+                    Err(m) => { return Err(postgres.error(postgres.BadConfig, m.to_string())) }
                 }
             }
             None => {
                 roots = match x509.system_store() {
                     Ok(s) => s
-                    Err(m) => { return Err(postgres.error(postgres.BadConfig, m)) }
+                    Err(m) => { return Err(postgres.error(postgres.BadConfig, m.to_string())) }
                 }
             }
         }

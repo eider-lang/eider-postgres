@@ -25,6 +25,7 @@
 import std.bytes
 import std.encoding
 import std.net
+import std.ioerror
 import std.stream
 import std.strings
 import std.task
@@ -122,14 +123,14 @@ fn stale(e: postgres.Error) -> bool {
 pub fn cancel(key: CancelKey, dl: time.Deadline) -> Result[(), postgres.Error] uses net, io, clock {
     let mut f = match stream.connect_by(key.addr, dl) {
         Ok(f) => f
-        Err(e) => { return Err(postgres.error(if e.kind == stream.TimedOut { postgres.Timeout } else { postgres.Io }, e.message)) }
+        Err(e) => { return Err(postgres.error(if e.kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Io }, e.message)) }
     }
     let sent = stream.write_all_by(inout f, wire.cancel_request(key.pid, key.secret), dl)
     match sent {
         Ok(_) => {}
         Err(e) => {
             let z = f.close()
-            return Err(postgres.error(if e.kind == stream.TimedOut { postgres.Timeout } else { postgres.Io }, e.message))
+            return Err(postgres.error(if e.kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Io }, e.message))
         }
     }
     while true {
