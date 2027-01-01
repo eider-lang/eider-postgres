@@ -49,8 +49,8 @@ fn main() uses net, io, clock, fs, threads {
     let rs2 = c.query("SELECT 2 AS two", List.new(), util.dl()).unwrap()
     print("next query: {codec.value(rs2, 0, 0).unwrap()}")
 
-    // a deadline in the past: nothing to wait for
-    match c.query("SELECT 3", List.new(), time.after_ms(0)) {
+    // a deadline in the past: nothing to wait for (a query that takes a while: a quick one can be answered before the first look)
+    match c.query("SELECT pg_sleep(1)", List.new(), time.after_ms(0)) {
         Ok(r) => print("past deadline: answered anyway")
         Err(e) => print("past deadline: {e.kind}")
     }
