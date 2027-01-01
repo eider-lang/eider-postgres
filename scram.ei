@@ -15,21 +15,21 @@ import crypto
 import postgres
 
 /// The mechanism name for the SASL messages.
-pub const MECHANISM: str = "SCRAM-SHA-256"
+const MECHANISM: str = "SCRAM-SHA-256"
 
 /// The largest iteration count accepted from a server (PostgreSQL's default is 4096): a hostile
 /// server could ask for billions.
-pub const MAX_ITERATIONS: u32 = 1000000
+const MAX_ITERATIONS: u32 = 1000000
 
-fn auth_fail(m: str) -> postgres.Error { postgres.fail(postgres.Auth, m) }
+private fn auth_fail(m: str) -> postgres.Error { postgres.fail(postgres.Auth, m) }
 
-fn crypto_fail(e: crypto.Error) -> postgres.Error {
+private fn crypto_fail(e: crypto.Error) -> postgres.Error {
     let mut m = String.from("SCRAM: ")
     m.append(crypto.error_text(e))
     postgres.error(postgres.Auth, m)
 }
 
-fn hmac(key: List[u8], msg: List[u8]) -> Result[List[u8], postgres.Error] {
+private fn hmac(key: List[u8], msg: List[u8]) -> Result[List[u8], postgres.Error] {
     match crypto.hmac(crypto.hmac_key(crypto.Sha256, key), msg) {
         Ok(t) => Ok(t.bytes)
         Err(e) => Err(crypto_fail(e))
@@ -37,7 +37,7 @@ fn hmac(key: List[u8], msg: List[u8]) -> Result[List[u8], postgres.Error] {
 }
 
 /// PBKDF2 with HMAC-SHA-256 and a single 32-byte block (the "Hi" function of RFC 5802).
-pub fn salted_password(password: List[u8], salt: List[u8], iterations: u32) -> Result[List[u8], postgres.Error] {
+fn salted_password(password: List[u8], salt: List[u8], iterations: u32) -> Result[List[u8], postgres.Error] {
     let k = crypto.hmac_key(crypto.Sha256, password)
     let mut first = salt.copy()
     first.push(0)
@@ -66,11 +66,11 @@ pub fn salted_password(password: List[u8], salt: List[u8], iterations: u32) -> R
 }
 
 /// The client's side of an exchange in progress.
-pub type Client = { nonce: String, bare: String }
+type Client = { nonce: String, bare: String }
 
 /// Starts an exchange with this client nonce (random printable text without commas; see
 /// `random_nonce`). Returns the state and the client-first message.
-pub fn first(nonce: String) -> (Client, List[u8]) {
+fn first(nonce: String) -> (Client, List[u8]) {
     let mut bare = String.from("n=,r=")
     bare.append(nonce.copy())
     let mut msg = "n,,".bytes()
@@ -79,7 +79,7 @@ pub fn first(nonce: String) -> (Client, List[u8]) {
 }
 
 /// A fresh nonce: 24 random bytes in base64 (the alphabet has no comma).
-pub fn random_nonce() -> Result[String, postgres.Error] uses io {
+fn random_nonce() -> Result[String, postgres.Error] uses io {
     match crypto.random_bytes(24) {
         Ok(b) => Ok(encoding.base64(b))
         Err(e) => Err(crypto_fail(e))
@@ -87,9 +87,9 @@ pub fn random_nonce() -> Result[String, postgres.Error] uses io {
 }
 
 /// The client-final message and the server signature the exchange must end with.
-pub type Final = { message: List[u8], server_signature: List[u8] }
+type Final = { message: List[u8], server_signature: List[u8] }
 
-fn attr(parts: List[String], key: u8) -> Option[String] {
+private fn attr(parts: List[String], key: u8) -> Option[String] {
     for p in parts {
         if p.len() >= 2 && p.byte(0) == key && p.byte(1) == 61 { return Some(p.slice(2, p.len())) }
     }
@@ -98,7 +98,7 @@ fn attr(parts: List[String], key: u8) -> Option[String] {
 
 /// Answers the server-first message (`r=<nonce>,s=<salt>,i=<count>`). Checks that the server's
 /// nonce extends ours, the salt is base64 and the count is between 1 and `MAX_ITERATIONS`.
-pub fn respond(c: Client, password: String, server_first: List[u8]) -> Result[Final, postgres.Error] {
+fn respond(c: Client, password: String, server_first: List[u8]) -> Result[Final, postgres.Error] {
     let text = match String.from_bytes(server_first) {
         Ok(t) => t
         Err(_) => { return Err(auth_fail("SCRAM: the server-first message is not text")) }
@@ -160,7 +160,7 @@ pub fn respond(c: Client, password: String, server_first: List[u8]) -> Result[Fi
 
 /// Checks the server-final message (`v=<signature>`) against the signature computed in `respond`.
 /// An `e=` attribute is the server's refusal.
-pub fn verify(server_final: List[u8], expected: List[u8]) -> Result[(), postgres.Error] {
+fn verify(server_final: List[u8], expected: List[u8]) -> Result[(), postgres.Error] {
     let text = match String.from_bytes(server_final) {
         Ok(t) => t
         Err(_) => { return Err(auth_fail("SCRAM: the server-final message is not text")) }

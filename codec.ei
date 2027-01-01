@@ -21,13 +21,13 @@ import std.utf8
 import postgres
 import postgres.wire
 
-fn dfail(m: str) -> postgres.Error { postgres.fail(postgres.Decode, m) }
+private fn dfail(m: str) -> postgres.Error { postgres.fail(postgres.Decode, m) }
 
-fn dfail_text(m: String) -> postgres.Error { postgres.error(postgres.Decode, m) }
+private fn dfail_text(m: String) -> postgres.Error { postgres.error(postgres.Decode, m) }
 
 /// Whether a column of this type is requested in binary (a fixed-size or raw form that is
 /// cheaper than text and has no locale or style); the others are asked for as text.
-pub fn result_binary(oid: u32) -> bool {
+fn result_binary(oid: u32) -> bool {
     if oid == postgres.OID_BOOL || oid == postgres.OID_BYTEA || oid == postgres.OID_INT8 || oid == postgres.OID_INT2 { return true }
     if oid == postgres.OID_INT4 || oid == postgres.OID_OID || oid == postgres.OID_FLOAT4 || oid == postgres.OID_FLOAT8 { return true }
     if oid == postgres.OID_UUID || oid == postgres.OID_DATE || oid == postgres.OID_TIMESTAMP || oid == postgres.OID_TIMESTAMPTZ { return true }
@@ -35,7 +35,7 @@ pub fn result_binary(oid: u32) -> bool {
 }
 
 /// The element type of an array type this client reads, or 0.
-pub fn array_element(oid: u32) -> u32 {
+fn array_element(oid: u32) -> u32 {
     if oid == 1000 { return postgres.OID_BOOL }
     if oid == 1001 { return postgres.OID_BYTEA }
     if oid == 1002 { return postgres.OID_CHAR }
@@ -61,40 +61,40 @@ pub fn array_element(oid: u32) -> u32 {
 
 // ------------------------------------------------------------------------------------ helpers
 
-fn be_u64(b: List[u8]) -> u64 {
+private fn be_u64(b: List[u8]) -> u64 {
     let mut v: u64 = 0
     for x in b { v = (v << 8) | (x as u64) }
     v
 }
 
-fn be_i64(b: List[u8]) -> i64 { encoding.signed64(be_u64(b)) }
+private fn be_i64(b: List[u8]) -> i64 { encoding.signed64(be_u64(b)) }
 
-fn be_u32(b: List[u8]) -> u32 {
+private fn be_u32(b: List[u8]) -> u32 {
     let mut v: u32 = 0
     for x in b { v = (v << 8) | (x as u32) }
     v
 }
 
-fn text(b: List[u8]) -> Result[String, postgres.Error] {
+private fn text(b: List[u8]) -> Result[String, postgres.Error] {
     match String.from_bytes(b) {
         Ok(s) => Ok(s)
         Err(_) => Err(dfail("the cell is not valid UTF-8 text"))
     }
 }
 
-fn floor_div(a: i64, b: i64) -> i64 {
+private fn floor_div(a: i64, b: i64) -> i64 {
     let q = a / b
     if a % b != 0 && ((a < 0) != (b < 0)) { return q - 1 }
     q
 }
 
-fn floor_mod(a: i64, b: i64) -> i64 {
+private fn floor_mod(a: i64, b: i64) -> i64 {
     let r = a % b
     if r != 0 && ((r < 0) != (b < 0)) { return r + b }
     r
 }
 
-fn pad(n: i64, w: usize) -> String {
+private fn pad(n: i64, w: usize) -> String {
     let mut s = String.from_int(n)
     while s.len() < w {
         let mut z = String.from("0")
@@ -104,11 +104,11 @@ fn pad(n: i64, w: usize) -> String {
     s
 }
 
-fn hex_digit(v: u8) -> u8 { if v < 10 { 48 + v } else { 87 + v } }
+private fn hex_digit(v: u8) -> u8 { if v < 10 { 48 + v } else { 87 + v } }
 
 // ------------------------------------------------------------------------------------- uuid
 
-fn uuid_text(b: List[u8]) -> String {
+private fn uuid_text(b: List[u8]) -> String {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     while i < 16 {
@@ -123,7 +123,7 @@ fn uuid_text(b: List[u8]) -> String {
 // ----------------------------------------------------------------------------------- numeric
 
 /// The decimal text of a binary numeric: ndigits, weight, sign, dscale and base-10000 digits.
-fn numeric_binary(b: List[u8]) -> Result[String, postgres.Error] {
+private fn numeric_binary(b: List[u8]) -> Result[String, postgres.Error] {
     let mut r = wire.rd(b)
     let nd = match wire.get_i16(inout r) {
         Some(v) => v
@@ -192,16 +192,16 @@ fn numeric_binary(b: List[u8]) -> Result[String, postgres.Error] {
 // ------------------------------------------------------------------------------ date and time
 
 /// 2000-01-01 as days and seconds since 1970-01-01.
-const PG_EPOCH_DAYS: i64 = 10957
-const PG_EPOCH_SECS: i64 = 946684800
+private const PG_EPOCH_DAYS: i64 = 10957
+private const PG_EPOCH_SECS: i64 = 946684800
 
-fn date_of_days(days: i64) -> Result[time.DateTime, postgres.Error] {
+private fn date_of_days(days: i64) -> Result[time.DateTime, postgres.Error] {
     // years 0 to 9999 (days -719528 .. 2932896 since 1970)
     if days < -719528 || days > 2932896 { return Err(dfail("date out of range")) }
     Ok(time.unix(days * 86400).utc())
 }
 
-fn timestamp_of_micros(micros: i64, offset: i64) -> Result[time.DateTime, postgres.Error] {
+private fn timestamp_of_micros(micros: i64, offset: i64) -> Result[time.DateTime, postgres.Error] {
     let secs = floor_div(micros, 1000000) + PG_EPOCH_SECS
     if secs < -62167219200 || secs > 253402300799 { return Err(dfail("timestamp out of range")) }
     let us = floor_mod(micros, 1000000)
@@ -209,7 +209,7 @@ fn timestamp_of_micros(micros: i64, offset: i64) -> Result[time.DateTime, postgr
 }
 
 /// "2026-11-05" -> the date at midnight.
-fn parse_date_text(s: String) -> Option[time.DateTime] {
+private fn parse_date_text(s: String) -> Option[time.DateTime] {
     let b = s.bytes()
     if b.len() != 10 || b[4] != 45 || b[7] != 45 { return None }
     let y = strings.parse_i64(s.slice(0, 4)).ok()?
@@ -219,7 +219,7 @@ fn parse_date_text(s: String) -> Option[time.DateTime] {
 }
 
 /// "2026-11-05 13:45:01.123456+02" and its variants (no zone, `+HH`, `+HH:MM`, `+HH:MM:SS`).
-fn parse_timestamp_text(s: String) -> Option[time.DateTime] {
+private fn parse_timestamp_text(s: String) -> Option[time.DateTime] {
     let b = s.bytes()
     if b.len() < 19 || b[4] != 45 || b[7] != 45 || (b[10] != 32 && b[10] != 84) || b[13] != 58 || b[16] != 58 { return None }
     let y = strings.parse_i64(s.slice(0, 4)).ok()?
@@ -262,7 +262,7 @@ fn parse_timestamp_text(s: String) -> Option[time.DateTime] {
 
 // ------------------------------------------------------------------------------------- decode
 
-fn bytea_text(s: List[u8]) -> Result[List[u8], postgres.Error] {
+private fn bytea_text(s: List[u8]) -> Result[List[u8], postgres.Error] {
     // hex form "\x..." (bytea_output = hex, the default); the escape form is not produced by
     // servers since 9.0 unless the setting is changed
     if s.len() >= 2 && s[0] == 92 && s[1] == 120 {
@@ -276,7 +276,7 @@ fn bytea_text(s: List[u8]) -> Result[List[u8], postgres.Error] {
 
 /// A cell of type `oid`, in the binary or the text form, as a `Value`. `Null` is not a cell: a
 /// NULL has no data (`decode_cell`).
-pub fn decode(oid: u32, binary: bool, data: List[u8]) -> Result[postgres.Value, postgres.Error] {
+fn decode(oid: u32, binary: bool, data: List[u8]) -> Result[postgres.Value, postgres.Error] {
     if oid == postgres.OID_BOOL {
         if binary {
             if data.len() != 1 || data[0] > 1 { return Err(dfail("bool: bad binary value")) }
@@ -401,7 +401,7 @@ pub fn decode(oid: u32, binary: bool, data: List[u8]) -> Result[postgres.Value, 
 }
 
 /// A cell that may be NULL.
-pub fn decode_cell(oid: u32, binary: bool, cell: Option[List[u8]]) -> Result[postgres.Value, postgres.Error] {
+fn decode_cell(oid: u32, binary: bool, cell: Option[List[u8]]) -> Result[postgres.Value, postgres.Error] {
     match cell {
         Some(d) => decode(oid, binary, d)
         None => Ok(postgres.Null)
@@ -411,7 +411,7 @@ pub fn decode_cell(oid: u32, binary: bool, cell: Option[List[u8]]) -> Result[pos
 // ------------------------------------------------------------------------- arrays (text form)
 
 /// Reads `{a,b,"c d",NULL,{...}}` (and the `[lo:hi]=` prefix) with elements of type `el`.
-fn decode_array_text(el: u32, s: String) -> Result[postgres.Value, postgres.Error] {
+private fn decode_array_text(el: u32, s: String) -> Result[postgres.Value, postgres.Error] {
     let b = s.bytes()
     let mut i: usize = 0
     if b.len() > 0 && b[0] == 91 {
@@ -426,7 +426,7 @@ fn decode_array_text(el: u32, s: String) -> Result[postgres.Value, postgres.Erro
     Ok(v)
 }
 
-fn array_level(el: u32, b: List[u8], at: usize, depth: u32) -> Result[(postgres.Value, usize), postgres.Error] {
+private fn array_level(el: u32, b: List[u8], at: usize, depth: u32) -> Result[(postgres.Value, usize), postgres.Error] {
     if depth > 32 { return Err(dfail("array: nested too deeply")) }
     if at >= b.len() || b[at] != 123 { return Err(dfail(r"array: expected {")) }
     let mut i = at + 1
@@ -484,10 +484,10 @@ fn array_level(el: u32, b: List[u8], at: usize, depth: u32) -> Result[(postgres.
 
 // ------------------------------------------------------------------------------------- encode
 
-fn put_i64(inout o: List[u8], v: i64) { encoding.push_i64_be(inout o, v) }
+private fn put_i64(inout o: List[u8], v: i64) { encoding.push_i64_be(inout o, v) }
 
 /// The text of a date for a parameter: `2026-11-05`.
-pub fn date_text(d: time.DateTime) -> String {
+fn date_text(d: time.DateTime) -> String {
     let mut s = pad(d.year, 4)
     s.push_str("-")
     s.append(pad(d.month, 2))
@@ -498,7 +498,7 @@ pub fn date_text(d: time.DateTime) -> String {
 
 /// The text of a timestamp for a parameter: `2026-11-05 13:45:01.123456`, with the offset (`+02:00`)
 /// when `zoned`.
-pub fn timestamp_text(d: time.DateTime, zoned: bool) -> String {
+fn timestamp_text(d: time.DateTime, zoned: bool) -> String {
     let mut s = date_text(d)
     s.push_str(" ")
     s.append(pad(d.hour, 2))
@@ -520,13 +520,13 @@ pub fn timestamp_text(d: time.DateTime, zoned: bool) -> String {
     s
 }
 
-fn float_text(f: f64) -> String {
+private fn float_text(f: f64) -> String {
     if f != f { return String.from("NaN") }
     if f - f != 0.0 { return if f > 0.0 { String.from("Infinity") } else { String.from("-Infinity") } }
     f.to_string()
 }
 
-fn array_element_text(v: postgres.Value) -> Result[String, postgres.Error] {
+private fn array_element_text(v: postgres.Value) -> Result[String, postgres.Error] {
     match v {
         postgres.Null => Ok(String.from("NULL"))
         postgres.Bool(b) => Ok(String.from(if b { "t" } else { "f" }))
@@ -549,7 +549,7 @@ fn array_element_text(v: postgres.Value) -> Result[String, postgres.Error] {
     }
 }
 
-fn quoted(s: String) -> String {
+private fn quoted(s: String) -> String {
     let mut o: List[u8] = List.new()
     o.push(34)
     for c in s.bytes() {
@@ -561,7 +561,7 @@ fn quoted(s: String) -> String {
 }
 
 /// The array literal `{1,2,NULL}` of a list of values (nested arrays for more dimensions).
-pub fn array_text(items: List[postgres.Value]) -> Result[String, postgres.Error] {
+fn array_text(items: List[postgres.Value]) -> Result[String, postgres.Error] {
     let mut s = String.from(r"{")
     let mut first = true
     for it in items {
@@ -573,10 +573,10 @@ pub fn array_text(items: List[postgres.Value]) -> Result[String, postgres.Error]
     Ok(s)
 }
 
-fn text_param(oid: u32, s: String) -> wire.Param { wire.Param(oid, false, Some(s.bytes())) }
+private fn text_param(oid: u32, s: String) -> wire.Param { wire.Param(oid, false, Some(s.bytes())) }
 
 /// The Bind parameter for a value.
-pub fn param(v: postgres.Value) -> Result[wire.Param, postgres.Error] {
+fn param(v: postgres.Value) -> Result[wire.Param, postgres.Error] {
     match v {
         postgres.Null => Ok(wire.Param(0, false, None))
         postgres.Bool(b) => Ok(text_param(0, String.from(if b { "t" } else { "f" })))
@@ -596,7 +596,7 @@ pub fn param(v: postgres.Value) -> Result[wire.Param, postgres.Error] {
 }
 
 /// A numeric's text read as a float (`NaN`, `Infinity` and digits with a fraction or exponent).
-pub fn parse_float(s: String) -> Option[f64] {
+fn parse_float(s: String) -> Option[f64] {
     match strings.parse_f64(s) {
         Ok(f) => Some(f)
         Err(_) => None
@@ -604,10 +604,10 @@ pub fn parse_float(s: String) -> Option[f64] {
 }
 
 /// The column named `name` of a result.
-pub fn column_index(rs: postgres.Rows, name: str) -> Option[usize] { rs.column_index(name) }
+fn column_index(rs: postgres.Rows, name: str) -> Option[usize] { rs.column_index(name) }
 
 /// Cell `c` of row `r` of a result as a `Value`.
-pub fn value(rs: postgres.Rows, r: usize, c: usize) -> Result[postgres.Value, postgres.Error] {
+fn value(rs: postgres.Rows, r: usize, c: usize) -> Result[postgres.Value, postgres.Error] {
     if r >= rs.rows.len() || c >= rs.columns.len() { return Err(dfail("no such cell")) }
     let col = rs.columns[c]
     let cell = if c < rs.rows[r].cells.len() { rs.rows[r].cells[c] } else { None }
@@ -626,7 +626,7 @@ pub fn value(rs: postgres.Rows, r: usize, c: usize) -> Result[postgres.Value, po
 }
 
 /// The cell of row `r` in the column called `name`.
-pub fn get(rs: postgres.Rows, r: usize, name: str) -> Result[postgres.Value, postgres.Error] {
+fn get(rs: postgres.Rows, r: usize, name: str) -> Result[postgres.Value, postgres.Error] {
     match rs.column_index(name) {
         Some(c) => value(rs, r, c)
         None => {

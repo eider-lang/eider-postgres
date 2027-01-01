@@ -50,7 +50,7 @@ import std.utf8
 /// - `Param`: a parameter cannot be encoded, or there are too many.
 /// - `Usage`: the call is not allowed now (a query while a COPY runs, a pool that is closed).
 /// - `Unsupported`: a protocol feature this client does not have.
-pub type Kind =
+type Kind =
     | Io
     | Timeout
     | Closed
@@ -67,7 +67,7 @@ pub type Kind =
 /// A failure. For `Server` errors (and notices) the fields are those of PostgreSQL's
 /// ErrorResponse (protocol docs, "Error and Notice Message Fields"); an empty string or 0
 /// means the field was not sent. `message` is always set.
-pub type Error = {
+type Error = {
     kind: Kind,
     message: String,
     severity: String,
@@ -89,12 +89,12 @@ pub type Error = {
 }
 
 /// An error of this kind with this message and no server fields.
-pub fn error(kind: Kind, message: String) -> Error {
+fn error(kind: Kind, message: String) -> Error {
     Error(kind, message, String.from(""), String.from(""), String.from(""), String.from(""), 0, 0, String.from(""), String.from(""),
           String.from(""), String.from(""), String.from(""), String.from(""), String.from(""), String.from(""), String.from(""), String.from(""))
 }
 
-pub fn fail(kind: Kind, message: str) -> Error { error(kind, String.from(message)) }
+fn fail(kind: Kind, message: str) -> Error { error(kind, String.from(message)) }
 
 impl Error {
     /// The first two characters of the SQLSTATE: "23" for a constraint violation.
@@ -150,23 +150,23 @@ impl Show for Error {
 }
 
 /// `Show` text of an error as a String.
-pub fn error_text(e: Error) -> String {
+fn error_text(e: Error) -> String {
     let mut s = String.from("")
     e.show(inout s)
     s
 }
 
 // A few SQLSTATE codes (appendix A of the PostgreSQL manual) for `Error.is_state`.
-pub const UNIQUE_VIOLATION: str = "23505"
-pub const FOREIGN_KEY_VIOLATION: str = "23503"
-pub const NOT_NULL_VIOLATION: str = "23502"
-pub const CHECK_VIOLATION: str = "23514"
-pub const SERIALIZATION_FAILURE: str = "40001"
-pub const DEADLOCK_DETECTED: str = "40P01"
-pub const QUERY_CANCELED: str = "57014"
-pub const UNDEFINED_TABLE: str = "42P01"
-pub const SYNTAX_ERROR: str = "42601"
-pub const INVALID_PASSWORD: str = "28P01"
+const UNIQUE_VIOLATION: str = "23505"
+const FOREIGN_KEY_VIOLATION: str = "23503"
+const NOT_NULL_VIOLATION: str = "23502"
+const CHECK_VIOLATION: str = "23514"
+const SERIALIZATION_FAILURE: str = "40001"
+const DEADLOCK_DETECTED: str = "40P01"
+const QUERY_CANCELED: str = "57014"
+const UNDEFINED_TABLE: str = "42P01"
+const SYNTAX_ERROR: str = "42601"
+const INVALID_PASSWORD: str = "28P01"
 
 // ------------------------------------------------------------------------------- configuration
 
@@ -180,14 +180,14 @@ pub const INVALID_PASSWORD: str = "28P01"
 /// - `VerifyCa`, `VerifyFull`: TLS, and the server's certificate is verified against the
 ///   `root_cert` (or the system's store) and the host name. eider-tls validates the chain and the
 ///   name together, so `VerifyCa` is as strict as `VerifyFull` here.
-pub type SslMode =
+type SslMode =
     | Disable
     | Prefer
     | Require
     | VerifyCa
     | VerifyFull
 
-pub type Config = {
+type Config = {
     host: String,
     port: i32,
     user: String,
@@ -216,12 +216,12 @@ pub type Config = {
 
 /// A configuration with the usual defaults: port 5432, `sslmode=Prefer`, a cache of 64
 /// statements, messages up to 256 MiB, results up to 1 GiB.
-pub fn config(host: str, user: str, database: str) -> Config {
+fn config(host: str, user: str, database: str) -> Config {
     Config(String.from(host), 5432, String.from(user), None, String.from(database), Prefer, None, String.from("eider-postgres"),
            List.new(), 10000, 64, 268435456, 1073741824, 2000, None)
 }
 
-fn unhex_digit(c: u8) -> Option[u8] {
+private fn unhex_digit(c: u8) -> Option[u8] {
     if c >= 48 && c <= 57 { return Some(c - 48) }
     if c >= 97 && c <= 102 { return Some(c - 87) }
     if c >= 65 && c <= 70 { return Some(c - 55) }
@@ -230,7 +230,7 @@ fn unhex_digit(c: u8) -> Option[u8] {
 
 /// Percent-decoding (`%40` is `@`); `+` stays a plus. None when a `%` is not followed by two
 /// hex digits or the result is not text.
-pub fn percent_decode(s: String) -> Option[String] {
+fn percent_decode(s: String) -> Option[String] {
     let b = s.bytes()
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
@@ -252,9 +252,9 @@ pub fn percent_decode(s: String) -> Option[String] {
     }
 }
 
-fn bad_url(why: str) -> Error { fail(BadConfig, why) }
+private fn bad_url(why: str) -> Error { fail(BadConfig, why) }
 
-fn parse_sslmode(v: String) -> Result[SslMode, Error] {
+private fn parse_sslmode(v: String) -> Result[SslMode, Error] {
     if v == String.from("disable") { return Ok(Disable) }
     if v == String.from("prefer") || v == String.from("allow") { return Ok(Prefer) }
     if v == String.from("require") { return Ok(Require) }
@@ -267,7 +267,7 @@ fn parse_sslmode(v: String) -> Result[SslMode, Error] {
 /// (also `postgresql://`). The user, password and database are percent-decoded; a host in
 /// brackets is an IPv6 address; any other query parameter becomes a startup parameter
 /// (`options`, `search_path`, ...) except `connect_timeout` (seconds) and `sslmode`.
-pub fn parse_url(url: str) -> Result[Config, Error] {
+fn parse_url(url: str) -> Result[Config, Error] {
     let mut rest = String.from(url)
     match strings.strip_prefix(rest, "postgresql://") {
         Some(r) => { rest = r }
@@ -411,7 +411,7 @@ pub fn parse_url(url: str) -> Result[Config, Error] {
 /// zone (the fields as stored, offset 0) and `TimestampTz` an instant (UTC). `Raw` is a cell
 /// of a type this client does not decode, as the bytes the server sent (text or binary form,
 /// `binary` says which).
-pub type Value =
+type Value =
     | Null
     | Bool(v: bool)
     | Int(v: i64)
@@ -428,41 +428,41 @@ pub type Value =
     | Raw(oid: u32, binary: bool, v: List[u8])
 
 /// What a result column is.
-pub type Column = { name: String, table_oid: u32, attnum: i32, type_oid: u32, type_size: i32, type_mod: i32, format: u16 }
+type Column = { name: String, table_oid: u32, attnum: i32, type_oid: u32, type_size: i32, type_mod: i32, format: u16 }
 
 /// One row: the cells as the server sent them (None is NULL). Decode with `Rows.value(r, i)`,
 /// `Rows.get_*`, or `postgres.typed`.
-pub type Row = { cells: List[Option[List[u8]]] }
+type Row = { cells: List[Option[List[u8]]] }
 
 /// The result of a statement: the columns (empty for a command), the rows, the command tag
 /// ("SELECT 3", "INSERT 0 1") and the row count from the tag.
-pub type Rows = { columns: List[Column], rows: List[Row], tag: String, affected: u64 }
+type Rows = { columns: List[Column], rows: List[Row], tag: String, affected: u64 }
 
 /// A NOTIFY received on a LISTENing connection.
-pub type Notification = { pid: i32, channel: String, payload: String }
+type Notification = { pid: i32, channel: String, payload: String }
 
 // Type OIDs (pg_type.dat) this client knows.
-pub const OID_BOOL: u32 = 16
-pub const OID_BYTEA: u32 = 17
-pub const OID_CHAR: u32 = 18
-pub const OID_NAME: u32 = 19
-pub const OID_INT8: u32 = 20
-pub const OID_INT2: u32 = 21
-pub const OID_INT4: u32 = 23
-pub const OID_TEXT: u32 = 25
-pub const OID_OID: u32 = 26
-pub const OID_JSON: u32 = 114
-pub const OID_FLOAT4: u32 = 700
-pub const OID_FLOAT8: u32 = 701
-pub const OID_UNKNOWN: u32 = 705
-pub const OID_BPCHAR: u32 = 1042
-pub const OID_VARCHAR: u32 = 1043
-pub const OID_DATE: u32 = 1082
-pub const OID_TIMESTAMP: u32 = 1114
-pub const OID_TIMESTAMPTZ: u32 = 1184
-pub const OID_NUMERIC: u32 = 1700
-pub const OID_UUID: u32 = 2950
-pub const OID_JSONB: u32 = 3802
+const OID_BOOL: u32 = 16
+const OID_BYTEA: u32 = 17
+const OID_CHAR: u32 = 18
+const OID_NAME: u32 = 19
+const OID_INT8: u32 = 20
+const OID_INT2: u32 = 21
+const OID_INT4: u32 = 23
+const OID_TEXT: u32 = 25
+const OID_OID: u32 = 26
+const OID_JSON: u32 = 114
+const OID_FLOAT4: u32 = 700
+const OID_FLOAT8: u32 = 701
+const OID_UNKNOWN: u32 = 705
+const OID_BPCHAR: u32 = 1042
+const OID_VARCHAR: u32 = 1043
+const OID_DATE: u32 = 1082
+const OID_TIMESTAMP: u32 = 1114
+const OID_TIMESTAMPTZ: u32 = 1184
+const OID_NUMERIC: u32 = 1700
+const OID_UUID: u32 = 2950
+const OID_JSONB: u32 = 3802
 
 impl Rows {
     /// The index of the column called `name`.
@@ -482,4 +482,4 @@ impl Rows {
 }
 
 /// Text of a byte list that may not be valid UTF-8 (never fails: invalid bytes become U+FFFD).
-pub fn text_of(b: List[u8]) -> String { utf8.lossy(b) }
+fn text_of(b: List[u8]) -> String { utf8.lossy(b) }

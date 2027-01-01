@@ -15,18 +15,18 @@ import tls.conn
 import tls.x509
 import postgres
 
-pub type Link = { fd: stream.Fd, tls: Option[conn.Conn[stream.Fd]] }
+type Link = { fd: stream.Fd, tls: Option[conn.Conn[stream.Fd]] }
 
-fn from_stream(e: ioerror.Error) -> postgres.Error {
+private fn from_stream(e: ioerror.Error) -> postgres.Error {
     let kind = if e.kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Io }
     postgres.error(kind, e.message)
 }
 
 /// Whether the stream is encrypted.
-pub fn encrypted(l: Link) -> bool { l.tls.is_some() }
+fn encrypted(l: Link) -> bool { l.tls.is_some() }
 
 /// Reads between 1 and `max` bytes; an empty list means the peer closed the stream.
-pub fn read(inout l: Link, max: usize, dl: time.Deadline) -> Result[List[u8], postgres.Error] uses io, clock {
+fn read(inout l: Link, max: usize, dl: time.Deadline) -> Result[List[u8], postgres.Error] uses io, clock {
     match l.tls {
         Some(mut c) => {
             match c.read_by(max, dl) {
@@ -46,7 +46,7 @@ pub fn read(inout l: Link, max: usize, dl: time.Deadline) -> Result[List[u8], po
 
 /// Writes all of `data` before `dl`. After an error some of it may have been sent: the stream is
 /// no longer usable.
-pub fn write(inout l: Link, data: List[u8], dl: time.Deadline) -> Result[(), postgres.Error] uses io, clock {
+fn write(inout l: Link, data: List[u8], dl: time.Deadline) -> Result[(), postgres.Error] uses io, clock {
     match l.tls {
         Some(mut c) => {
             match stream.write_all_by(inout c, data, dl) {
@@ -65,7 +65,7 @@ pub fn write(inout l: Link, data: List[u8], dl: time.Deadline) -> Result[(), pos
 }
 
 /// Closes the session (a TLS close_notify, best effort) and the socket.
-pub fn close(inout l: Link) uses io, clock {
+fn close(inout l: Link) uses io, clock {
     match l.tls {
         Some(mut c) => {
             let z = c.close_by(time.after_ms(200))
@@ -77,7 +77,7 @@ pub fn close(inout l: Link) uses io, clock {
 
 /// The address of a host (a name, an IP address, or the directory of a Unix socket) and port, all
 /// the addresses the resolver gave, in its order.
-pub fn resolve(host: String, port: i32, dl: time.Deadline) -> Result[List[net.Addr], postgres.Error] uses net, io, clock {
+fn resolve(host: String, port: i32, dl: time.Deadline) -> Result[List[net.Addr], postgres.Error] uses net, io, clock {
     let mut out: List[net.Addr] = List.new()
     if host.len() > 0 && host.byte(0) == 47 {
         let mut path = host.copy()
@@ -111,7 +111,7 @@ pub fn resolve(host: String, port: i32, dl: time.Deadline) -> Result[List[net.Ad
 
 /// A TCP connection to the first of `addrs` that answers, each attempt given an equal share of
 /// the time left.
-pub fn dial(addrs: List[net.Addr], dl: time.Deadline) -> Result[(Link, net.Addr), postgres.Error] uses net, io, clock {
+fn dial(addrs: List[net.Addr], dl: time.Deadline) -> Result[(Link, net.Addr), postgres.Error] uses net, io, clock {
     let mut last = postgres.fail(postgres.Io, "no address")
     let mut i: usize = 0
     for a in addrs {
@@ -131,7 +131,7 @@ pub fn dial(addrs: List[net.Addr], dl: time.Deadline) -> Result[(Link, net.Addr)
     Err(last)
 }
 
-fn tls_error(e: alert.Error) -> postgres.Error {
+private fn tls_error(e: alert.Error) -> postgres.Error {
     let mut s = String.from("")
     e.show(inout s)
     let kind = if e.kind == alert.Io && e.io_kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Tls }
@@ -142,7 +142,7 @@ fn tls_error(e: alert.Error) -> postgres.Error {
 /// `Require` and `Prefer` the server's certificate is not verified (the handshake's signatures
 /// still are); `VerifyCa` and `VerifyFull` verify the chain against `cfg.root_cert` (PEM) or the
 /// system's store, and the certificate against the host name.
-pub fn upgrade(inout l: Link, cfg: postgres.Config, dl: time.Deadline) -> Result[(), postgres.Error] uses net, io, clock, fs {
+fn upgrade(inout l: Link, cfg: postgres.Config, dl: time.Deadline) -> Result[(), postgres.Error] uses net, io, clock, fs {
     let verify = match cfg.sslmode {
         postgres.VerifyCa => true
         postgres.VerifyFull => true

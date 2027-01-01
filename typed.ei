@@ -31,14 +31,14 @@ import postgres
 import postgres.client
 import postgres.codec
 
-fn decode_error(e: serialization.Error) -> postgres.Error {
+private fn decode_error(e: serialization.Error) -> postgres.Error {
     postgres.error(postgres.Decode, postgres.text_of(serialization.error_text(e)))
 }
 
 // ------------------------------------------------------------------------------ reading rows
 
 /// A cursor on a row, or on one of its cells (a `serialization.Deserializer`).
-pub type RowReader = {
+type RowReader = {
     cols: List[postgres.Column],
     cells: List[Option[List[u8]]],
     col: i64,
@@ -48,11 +48,11 @@ pub type RowReader = {
 }
 
 /// A cursor on the whole row `row` of a result.
-pub fn row_reader(cols: List[postgres.Column], row: postgres.Row) -> RowReader {
+fn row_reader(cols: List[postgres.Column], row: postgres.Row) -> RowReader {
     RowReader(cols, row.cells, -1, List.new(), postgres.Null, None)
 }
 
-fn cell_reader(r: RowReader, i: usize) -> RowReader {
+private fn cell_reader(r: RowReader, i: usize) -> RowReader {
     let c = r.cols[i]
     let mut path = serialization.path_field(r.path, c.name.bytes())
     let cell = if i < r.cells.len() { r.cells[i] } else { None }
@@ -62,11 +62,11 @@ fn cell_reader(r: RowReader, i: usize) -> RowReader {
     }
 }
 
-fn element_reader(r: RowReader, i: usize, v: postgres.Value) -> RowReader {
+private fn element_reader(r: RowReader, i: usize, v: postgres.Value) -> RowReader {
     RowReader(r.cols, r.cells, r.col, serialization.path_index(r.path, i), v, None)
 }
 
-fn found(r: RowReader) -> str {
+private fn found(r: RowReader) -> str {
     match r.val {
         postgres.Null => "null"
         postgres.Bool(b) => "a boolean"
@@ -85,7 +85,7 @@ fn found(r: RowReader) -> str {
     }
 }
 
-fn mismatch(r: RowReader, want: str) -> serialization.Error {
+private fn mismatch(r: RowReader, want: str) -> serialization.Error {
     let mut m = "expected ".bytes()
     m.extend(want.bytes())
     m.extend(", found ".bytes())
@@ -98,7 +98,7 @@ fn mismatch(r: RowReader, want: str) -> serialization.Error {
     serialization.error_at(r.path.copy(), m)
 }
 
-fn fail_if(r: RowReader) -> Result[(), serialization.Error] {
+private fn fail_if(r: RowReader) -> Result[(), serialization.Error] {
     match r.err {
         Some(e) => Err(e)
         None => Ok(())
@@ -228,7 +228,7 @@ impl serialization.Deserializer for RowReader {
 }
 
 /// Reads row `i` of `rs` as a `T`.
-pub fn decode_row[T: serialization.Deserialize](rs: postgres.Rows, i: usize) -> Result[T, postgres.Error] {
+fn decode_row[T: serialization.Deserialize](rs: postgres.Rows, i: usize) -> Result[T, postgres.Error] {
     if i >= rs.rows.len() { return Err(postgres.fail(postgres.Decode, "no such row")) }
     match T.deserialize(row_reader(rs.columns, rs.rows[i])) {
         Ok(x) => Ok(x)
@@ -238,7 +238,7 @@ pub fn decode_row[T: serialization.Deserialize](rs: postgres.Rows, i: usize) -> 
 
 /// Reads every row of `rs` as a `T`. The error is the first row's that does not fit, with its row
 /// number in the message.
-pub fn decode_rows[T: serialization.Deserialize](rs: postgres.Rows) -> Result[List[T], postgres.Error] {
+fn decode_rows[T: serialization.Deserialize](rs: postgres.Rows) -> Result[List[T], postgres.Error] {
     let mut out: List[T] = List.new()
     let mut i: usize = 0
     while i < rs.rows.len() {
@@ -260,13 +260,13 @@ pub fn decode_rows[T: serialization.Deserialize](rs: postgres.Rows) -> Result[Li
 }
 
 /// Runs `sql` with `params` and reads the rows as `T`s.
-pub fn query[T: serialization.Deserialize, A: strings.Text](inout c: client.Conn, sql: A, params: List[postgres.Value], dl: time.Deadline) -> Result[List[T], postgres.Error] uses net, io, clock {
+fn query[T: serialization.Deserialize, A: strings.Text](inout c: client.Conn, sql: A, params: List[postgres.Value], dl: time.Deadline) -> Result[List[T], postgres.Error] uses net, io, clock {
     let rs = c.query(sql, params, dl)?
     decode_rows[T](rs)
 }
 
 /// `query` for exactly one row: an error when there are none or several.
-pub fn query_one[T: serialization.Deserialize, A: strings.Text](inout c: client.Conn, sql: A, params: List[postgres.Value], dl: time.Deadline) -> Result[T, postgres.Error] uses net, io, clock {
+fn query_one[T: serialization.Deserialize, A: strings.Text](inout c: client.Conn, sql: A, params: List[postgres.Value], dl: time.Deadline) -> Result[T, postgres.Error] uses net, io, clock {
     let rs = c.query(sql, params, dl)?
     if rs.rows.len() != 1 {
         let mut m = String.from("expected one row, got ")
@@ -277,7 +277,7 @@ pub fn query_one[T: serialization.Deserialize, A: strings.Text](inout c: client.
 }
 
 /// `query` for at most one row: `None` when there are none, an error when there are several.
-pub fn query_opt[T: serialization.Deserialize, A: strings.Text](inout c: client.Conn, sql: A, params: List[postgres.Value], dl: time.Deadline) -> Result[Option[T], postgres.Error] uses net, io, clock {
+fn query_opt[T: serialization.Deserialize, A: strings.Text](inout c: client.Conn, sql: A, params: List[postgres.Value], dl: time.Deadline) -> Result[Option[T], postgres.Error] uses net, io, clock {
     let rs = c.query(sql, params, dl)?
     if rs.rows.len() == 0 { return Ok(None) }
     if rs.rows.len() > 1 {
@@ -292,11 +292,11 @@ pub fn query_opt[T: serialization.Deserialize, A: strings.Text](inout c: client.
 // -------------------------------------------------------------------------------- parameters
 
 /// Collects what a `Serialize` type writes as parameters.
-pub type ParamWriter = { out: List[postgres.Value], arrays: List[List[postgres.Value]], depth: u32 }
+type ParamWriter = { out: List[postgres.Value], arrays: List[List[postgres.Value]], depth: u32 }
 
-pub fn param_writer() -> ParamWriter { ParamWriter(List.new(), List.new(), 0) }
+fn param_writer() -> ParamWriter { ParamWriter(List.new(), List.new(), 0) }
 
-fn pfail(m: str) -> serialization.Error { serialization.error(m) }
+private fn pfail(m: str) -> serialization.Error { serialization.error(m) }
 
 impl ParamWriter {
     fn put(inout self, v: postgres.Value) -> Result[(), serialization.Error] {
@@ -366,7 +366,7 @@ impl serialization.Serializer for ParamWriter {
 }
 
 /// The parameters of `p`: the fields of a record in order, the elements of a list, or one scalar.
-pub fn params[P: serialization.Serialize](p: P) -> Result[List[postgres.Value], postgres.Error] {
+fn params[P: serialization.Serialize](p: P) -> Result[List[postgres.Value], postgres.Error] {
     let mut w = param_writer()
     match p.serialize(inout w) {
         Ok(_) => Ok(w.out)
@@ -375,13 +375,13 @@ pub fn params[P: serialization.Serialize](p: P) -> Result[List[postgres.Value], 
 }
 
 /// `query` with the parameters taken from `p`.
-pub fn query_with[T: serialization.Deserialize, P: serialization.Serialize, A: strings.Text](inout c: client.Conn, sql: A, p: P, dl: time.Deadline) -> Result[List[T], postgres.Error] uses net, io, clock {
+fn query_with[T: serialization.Deserialize, P: serialization.Serialize, A: strings.Text](inout c: client.Conn, sql: A, p: P, dl: time.Deadline) -> Result[List[T], postgres.Error] uses net, io, clock {
     let ps = params(p)?
     query[T](inout c, sql, ps, dl)
 }
 
 /// A command with the parameters taken from `p`: the number of rows it affected.
-pub fn exec_with[P: serialization.Serialize, A: strings.Text](inout c: client.Conn, sql: A, p: P, dl: time.Deadline) -> Result[u64, postgres.Error] uses net, io, clock {
+fn exec_with[P: serialization.Serialize, A: strings.Text](inout c: client.Conn, sql: A, p: P, dl: time.Deadline) -> Result[u64, postgres.Error] uses net, io, clock {
     let ps = params(p)?
     c.exec(sql, ps, dl)
 }

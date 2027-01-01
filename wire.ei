@@ -15,49 +15,49 @@ import postgres
 // ----------------------------------------------------------------------------------- reader
 
 /// A cursor on `b[i..end]`; every read past the end is None.
-pub type Rd = { b: List[u8], i: usize, end: usize }
+type Rd = { b: List[u8], i: usize, end: usize }
 
-pub fn rd(b: List[u8]) -> Rd {
+fn rd(b: List[u8]) -> Rd {
     let n = b.len()
     Rd(b, 0, n)
 }
 
-pub fn left(r: Rd) -> usize { r.end - r.i }
+fn left(r: Rd) -> usize { r.end - r.i }
 
-pub fn get_u8(inout r: Rd) -> Option[u8] {
+fn get_u8(inout r: Rd) -> Option[u8] {
     if r.i >= r.end { return None }
     let v = r.b[r.i]
     r.i += 1
     Some(v)
 }
 
-pub fn get_u16(inout r: Rd) -> Option[u16] {
+fn get_u16(inout r: Rd) -> Option[u16] {
     if r.end - r.i < 2 { return None }
     let v = ((r.b[r.i] as u16) << 8) | (r.b[r.i + 1] as u16)
     r.i += 2
     Some(v)
 }
 
-pub fn get_i16(inout r: Rd) -> Option[i32] {
+fn get_i16(inout r: Rd) -> Option[i32] {
     let v = get_u16(inout r)? as i32
     if v >= 32768 { return Some(v - 65536) }
     Some(v)
 }
 
-pub fn get_u32(inout r: Rd) -> Option[u32] {
+fn get_u32(inout r: Rd) -> Option[u32] {
     if r.end - r.i < 4 { return None }
     let v = ((r.b[r.i] as u32) << 24) | ((r.b[r.i + 1] as u32) << 16) | ((r.b[r.i + 2] as u32) << 8) | (r.b[r.i + 3] as u32)
     r.i += 4
     Some(v)
 }
 
-pub fn get_i32(inout r: Rd) -> Option[i32] {
+fn get_i32(inout r: Rd) -> Option[i32] {
     let v = get_u32(inout r)?
     Some(encoding.signed32(v))
 }
 
 /// The next `n` bytes, copied.
-pub fn get_bytes(inout r: Rd, n: usize) -> Option[List[u8]] {
+fn get_bytes(inout r: Rd, n: usize) -> Option[List[u8]] {
     if r.end - r.i < n { return None }
     let out = r.b.slice(r.i, r.i + n)
     r.i += n
@@ -65,7 +65,7 @@ pub fn get_bytes(inout r: Rd, n: usize) -> Option[List[u8]] {
 }
 
 /// A NUL-terminated string (without the NUL), as the bytes.
-pub fn get_cstr(inout r: Rd) -> Option[List[u8]] {
+fn get_cstr(inout r: Rd) -> Option[List[u8]] {
     let mut k = r.i.copy()
     while k < r.end {
         if r.b[k] == 0 {
@@ -79,12 +79,12 @@ pub fn get_cstr(inout r: Rd) -> Option[List[u8]] {
 }
 
 /// A NUL-terminated string as text (invalid UTF-8 becomes U+FFFD).
-pub fn get_text(inout r: Rd) -> Option[String] {
+fn get_text(inout r: Rd) -> Option[String] {
     let b = get_cstr(inout r)?
     Some(utf8.lossy(b))
 }
 
-pub fn rest(inout r: Rd) -> List[u8] {
+fn rest(inout r: Rd) -> List[u8] {
     let out = r.b.slice(r.i, r.end)
     r.i = r.end
     out
@@ -92,17 +92,17 @@ pub fn rest(inout r: Rd) -> List[u8] {
 
 // ----------------------------------------------------------------------------------- writers
 
-fn put_i32(inout o: List[u8], v: i32) { encoding.push_i32_be(inout o, v) }
+private fn put_i32(inout o: List[u8], v: i32) { encoding.push_i32_be(inout o, v) }
 
-fn put_u16(inout o: List[u8], v: u16) { encoding.push_u16_be(inout o, v) }
+private fn put_u16(inout o: List[u8], v: u16) { encoding.push_u16_be(inout o, v) }
 
-fn put_cstr(inout o: List[u8], s: List[u8]) {
+private fn put_cstr(inout o: List[u8], s: List[u8]) {
     o.extend(s)
     o.push(0)
 }
 
 /// Starts a message: the tag and a length to patch. Returns where the length is.
-fn begin(inout o: List[u8], tag: u8) -> usize {
+private fn begin(inout o: List[u8], tag: u8) -> usize {
     o.push(tag)
     let at = o.len()
     o.push(0)
@@ -113,7 +113,7 @@ fn begin(inout o: List[u8], tag: u8) -> usize {
 }
 
 /// Patches the length of the message `begin` started at `at`.
-fn end(inout o: List[u8], at: usize) {
+private fn end(inout o: List[u8], at: usize) {
     let n = (o.len() - at) as u32
     o[at] = ((n >> 24) & 255) as u8
     o[at + 1] = ((n >> 16) & 255) as u8
@@ -122,7 +122,7 @@ fn end(inout o: List[u8], at: usize) {
 }
 
 /// The startup message: protocol 3.0, the user, the database and more parameters.
-pub fn startup(user: String, database: String, application_name: String, params: List[(String, String)]) -> List[u8] {
+fn startup(user: String, database: String, application_name: String, params: List[(String, String)]) -> List[u8] {
     let mut o: List[u8] = List.new()
     o.push(0)
     o.push(0)
@@ -156,7 +156,7 @@ pub fn startup(user: String, database: String, application_name: String, params:
 }
 
 /// SSLRequest: length 8 and the code 80877103.
-pub fn ssl_request() -> List[u8] {
+fn ssl_request() -> List[u8] {
     let mut o: List[u8] = List.new()
     put_i32(inout o, 8)
     put_i32(inout o, 80877103)
@@ -164,7 +164,7 @@ pub fn ssl_request() -> List[u8] {
 }
 
 /// CancelRequest for the backend `pid` with its secret key.
-pub fn cancel_request(pid: i32, secret: List[u8]) -> List[u8] {
+fn cancel_request(pid: i32, secret: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     put_i32(inout o, (12 + secret.len()) as i32)
     put_i32(inout o, 80877102)
@@ -174,7 +174,7 @@ pub fn cancel_request(pid: i32, secret: List[u8]) -> List[u8] {
 }
 
 /// PasswordMessage (cleartext or MD5 text).
-pub fn password(pw: List[u8]) -> List[u8] {
+fn password(pw: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 112)
     put_cstr(inout o, pw)
@@ -183,7 +183,7 @@ pub fn password(pw: List[u8]) -> List[u8] {
 }
 
 /// SASLInitialResponse: the mechanism and the client-first message.
-pub fn sasl_initial(mech: str, data: List[u8]) -> List[u8] {
+fn sasl_initial(mech: str, data: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 112)
     put_cstr(inout o, mech.bytes())
@@ -194,7 +194,7 @@ pub fn sasl_initial(mech: str, data: List[u8]) -> List[u8] {
 }
 
 /// SASLResponse.
-pub fn sasl_response(data: List[u8]) -> List[u8] {
+fn sasl_response(data: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 112)
     o.extend(data)
@@ -203,7 +203,7 @@ pub fn sasl_response(data: List[u8]) -> List[u8] {
 }
 
 /// Query (simple protocol).
-pub fn query(sql: String) -> List[u8] {
+fn query(sql: String) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 81)
     put_cstr(inout o, sql.bytes())
@@ -213,7 +213,7 @@ pub fn query(sql: String) -> List[u8] {
 
 /// Parse: a statement `name` ("" is the unnamed one) from `sql`, with parameter types (0 lets the
 /// server infer one).
-pub fn parse(name: String, sql: String, oids: List[u32]) -> List[u8] {
+fn parse(name: String, sql: String, oids: List[u32]) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 80)
     put_cstr(inout o, name.bytes())
@@ -225,12 +225,12 @@ pub fn parse(name: String, sql: String, oids: List[u32]) -> List[u8] {
 }
 
 /// One bound parameter: None is NULL.
-pub type Param = { oid: u32, binary: bool, data: Option[List[u8]] }
+type Param = { oid: u32, binary: bool, data: Option[List[u8]] }
 
 /// Bind: portal `portal` from statement `stmt` with the parameters (each in its own format) and
 /// the format of each result column (`result_formats` has one entry for all columns, or one
 /// per column; empty is text for all).
-pub fn bind(portal: String, stmt: String, params: List[Param], result_formats: List[u16]) -> List[u8] {
+fn bind(portal: String, stmt: String, params: List[Param], result_formats: List[u16]) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 66)
     put_cstr(inout o, portal.bytes())
@@ -254,7 +254,7 @@ pub fn bind(portal: String, stmt: String, params: List[Param], result_formats: L
 }
 
 /// Describe a statement (`kind` 83, 'S') or a portal (80, 'P').
-pub fn describe(kind: u8, name: String) -> List[u8] {
+fn describe(kind: u8, name: String) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 68)
     o.push(kind)
@@ -264,7 +264,7 @@ pub fn describe(kind: u8, name: String) -> List[u8] {
 }
 
 /// Execute a portal; `max_rows` 0 is no limit.
-pub fn execute(portal: String, max_rows: i32) -> List[u8] {
+fn execute(portal: String, max_rows: i32) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 69)
     put_cstr(inout o, portal.bytes())
@@ -274,7 +274,7 @@ pub fn execute(portal: String, max_rows: i32) -> List[u8] {
 }
 
 /// Close a statement (`kind` 83) or a portal (80).
-pub fn close(kind: u8, name: String) -> List[u8] {
+fn close(kind: u8, name: String) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 67)
     o.push(kind)
@@ -283,23 +283,23 @@ pub fn close(kind: u8, name: String) -> List[u8] {
     o
 }
 
-fn bare(tag: u8) -> List[u8] {
+private fn bare(tag: u8) -> List[u8] {
     let mut o: List[u8] = List.new()
     o.push(tag)
     put_i32(inout o, 4)
     o
 }
 
-pub fn sync() -> List[u8] { bare(83) }
+fn sync() -> List[u8] { bare(83) }
 
-pub fn flush() -> List[u8] { bare(72) }
+fn flush() -> List[u8] { bare(72) }
 
-pub fn terminate() -> List[u8] { bare(88) }
+fn terminate() -> List[u8] { bare(88) }
 
-pub fn copy_done() -> List[u8] { bare(99) }
+fn copy_done() -> List[u8] { bare(99) }
 
 /// CopyData.
-pub fn copy_data(data: List[u8]) -> List[u8] {
+fn copy_data(data: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 100)
     o.extend(data)
@@ -308,7 +308,7 @@ pub fn copy_data(data: List[u8]) -> List[u8] {
 }
 
 /// CopyFail with a message for the server's log.
-pub fn copy_fail(msg: String) -> List[u8] {
+fn copy_fail(msg: String) -> List[u8] {
     let mut o: List[u8] = List.new()
     let at = begin(inout o, 102)
     put_cstr(inout o, msg.bytes())
@@ -319,10 +319,10 @@ pub fn copy_fail(msg: String) -> List[u8] {
 // ----------------------------------------------------------------------------------- backend
 
 /// A column of a RowDescription.
-pub type Field = postgres.Column
+type Field = postgres.Column
 
 /// A message from the server.
-pub type Backend =
+type Backend =
     | AuthOk
     | AuthKerberos
     | AuthCleartext
@@ -356,21 +356,21 @@ pub type Backend =
     | CopyDone
     | Negotiate(version: u32, options: List[String])
 
-fn bad(what: str) -> postgres.Error {
+private fn bad(what: str) -> postgres.Error {
     let mut m = String.from("malformed ")
     m.push_str(what)
     m.push_str(" message from the server")
     postgres.error(postgres.Protocol, m)
 }
 
-fn bad_len(what: str) -> postgres.Error {
+private fn bad_len(what: str) -> postgres.Error {
     let mut m = String.from(what)
     m.push_str(" message from the server: length out of range")
     postgres.error(postgres.Protocol, m)
 }
 
 /// The fields of an ErrorResponse or NoticeResponse.
-pub fn decode_error(body: List[u8], kind: postgres.Kind) -> Result[postgres.Error, postgres.Error] {
+fn decode_error(body: List[u8], kind: postgres.Kind) -> Result[postgres.Error, postgres.Error] {
     let mut e = postgres.error(kind, String.from(""))
     let mut r = rd(body)
     while true {
@@ -408,7 +408,7 @@ pub fn decode_error(body: List[u8], kind: postgres.Kind) -> Result[postgres.Erro
     Ok(e)
 }
 
-fn number(s: String) -> u32 {
+private fn number(s: String) -> u32 {
     let b = s.bytes()
     if b.len() == 0 || b.len() > 9 { return 0 }
     let mut n: u32 = 0
@@ -419,7 +419,7 @@ fn number(s: String) -> u32 {
     n
 }
 
-fn decode_row_desc(body: List[u8]) -> Result[Backend, postgres.Error] {
+private fn decode_row_desc(body: List[u8]) -> Result[Backend, postgres.Error] {
     let mut r = rd(body)
     let n = match get_i16(inout r) {
         Some(n) => n
@@ -466,7 +466,7 @@ fn decode_row_desc(body: List[u8]) -> Result[Backend, postgres.Error] {
     Ok(RowDesc(fields))
 }
 
-fn decode_data_row(body: List[u8]) -> Result[Backend, postgres.Error] {
+private fn decode_data_row(body: List[u8]) -> Result[Backend, postgres.Error] {
     let mut r = rd(body)
     let n = match get_i16(inout r) {
         Some(n) => n
@@ -496,7 +496,7 @@ fn decode_data_row(body: List[u8]) -> Result[Backend, postgres.Error] {
     Ok(DataRow(cells))
 }
 
-fn decode_copy_response(body: List[u8], what: str) -> Result[(bool, List[u16]), postgres.Error] {
+private fn decode_copy_response(body: List[u8], what: str) -> Result[(bool, List[u16]), postgres.Error] {
     let mut r = rd(body)
     let overall = match get_u8(inout r) {
         Some(v) => v
@@ -519,7 +519,7 @@ fn decode_copy_response(body: List[u8], what: str) -> Result[(bool, List[u16]), 
     Ok((overall == 1, fs))
 }
 
-fn decode_auth(body: List[u8]) -> Result[Backend, postgres.Error] {
+private fn decode_auth(body: List[u8]) -> Result[Backend, postgres.Error] {
     let mut r = rd(body)
     let code = match get_i32(inout r) {
         Some(c) => c
@@ -554,7 +554,7 @@ fn decode_auth(body: List[u8]) -> Result[Backend, postgres.Error] {
 }
 
 /// Reads the backend message `tag` with this body.
-pub fn decode(tag: u8, body: List[u8]) -> Result[Backend, postgres.Error] {
+fn decode(tag: u8, body: List[u8]) -> Result[Backend, postgres.Error] {
     let mut r = rd(body)
     if tag == 82 { return decode_auth(body) }
     if tag == 90 {
@@ -706,14 +706,14 @@ pub fn decode(tag: u8, body: List[u8]) -> Result[Backend, postgres.Error] {
 }
 
 /// The result of cutting a frame out of a buffer.
-pub type Framed =
+type Framed =
     | NeedMore(missing: usize)
     | Frame(tag: u8, body: List[u8], used: usize)
     | BadFrame(error: postgres.Error)
 
 /// Cuts the frame that starts at `buf[at]`: a tag, a length that counts itself and the body.
 /// `max` bounds the body: a longer frame is rejected before any of it is read.
-pub fn frame(buf: List[u8], at: usize, max: usize) -> Framed {
+fn frame(buf: List[u8], at: usize, max: usize) -> Framed {
     let have = buf.len() - at
     if have < 5 { return NeedMore(5 - have) }
     let tag = buf[at]

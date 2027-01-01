@@ -37,17 +37,17 @@ import postgres.scram
 import postgres.secure
 import postgres.wire
 
-const READY: u8 = 0
-const BROKEN: u8 = 1
+private const READY: u8 = 0
+private const BROKEN: u8 = 1
 
 /// A statement the server has parsed: its name there, the parameter types it settled on and the
 /// result columns (with the format each is fetched in).
-pub type Prepared = { name: String, param_oids: List[u32], columns: List[postgres.Column] }
+type Prepared = { name: String, param_oids: List[u32], columns: List[postgres.Column] }
 
 /// What another task needs to cancel the query a connection is running (`cancel`).
-pub type CancelKey = { addr: net.Addr, pid: i32, secret: List[u8] }
+type CancelKey = { addr: net.Addr, pid: i32, secret: List[u8] }
 
-pub type Conn = {
+type Conn = {
     link: secure.Link,
     addr: net.Addr,
     cfg: postgres.Config,
@@ -68,18 +68,18 @@ pub type Conn = {
     sp_depth: u32
 }
 
-fn closed_error() -> postgres.Error {
+private fn closed_error() -> postgres.Error {
     postgres.fail(postgres.Closed, "the connection is closed or unusable after an earlier error")
 }
 
-fn new_conn(link: secure.Link, addr: net.Addr, cfg: postgres.Config) -> Conn {
+private fn new_conn(link: secure.Link, addr: net.Addr, cfg: postgres.Config) -> Conn {
     let mut c = cfg.copy()
     // the password is not kept: nothing needs it after the handshake
     Conn(link, addr, c, List.new(), 0, 0, List.new(), 73, READY, Map.new(), Map.new(), List.new(), 1, List.new(), List.new(), List.new(), 0)
 }
 
 /// How many rows a command tag counts: the last number of "INSERT 0 5", "SELECT 3", "COPY 7".
-fn affected(tag: String) -> u64 {
+private fn affected(tag: String) -> u64 {
     let parts = strings.split(tag, " ")
     if parts.len() < 2 { return 0 }
     match strings.parse_u64(parts[parts.len() - 1]) {
@@ -88,7 +88,7 @@ fn affected(tag: String) -> u64 {
     }
 }
 
-fn is_ident(name: String) -> bool {
+private fn is_ident(name: String) -> bool {
     let b = name.bytes()
     if b.len() == 0 || b.len() > 63 { return false }
     if !(bytes.is_alpha(b[0]) || b[0] == 95) { return false }
@@ -99,7 +99,7 @@ fn is_ident(name: String) -> bool {
 }
 
 /// `name` as a quoted identifier: double quotes around it, a double quote doubled.
-pub fn quote_ident(name: String) -> String {
+fn quote_ident(name: String) -> String {
     let mut o: List[u8] = List.new()
     o.push(34)
     for c in name.bytes() {
@@ -110,7 +110,7 @@ pub fn quote_ident(name: String) -> String {
     postgres.text_of(o)
 }
 
-fn stale(e: postgres.Error) -> bool {
+private fn stale(e: postgres.Error) -> bool {
     if e.kind != postgres.Server { return false }
     if e.sqlstate == String.from("26000") { return true }
     e.sqlstate == String.from("0A000") && strings.contains(e.message, "cached plan must not change result type")
@@ -120,7 +120,7 @@ fn stale(e: postgres.Error) -> bool {
 /// CancelRequest and waits for the server to close it (so the request has been handled). The
 /// server may ignore it (the query may already be over); a cancelled query fails with SQLSTATE
 /// 57014.
-pub fn cancel(key: CancelKey, dl: time.Deadline) -> Result[(), postgres.Error] uses net, io, clock {
+fn cancel(key: CancelKey, dl: time.Deadline) -> Result[(), postgres.Error] uses net, io, clock {
     let mut f = match stream.connect_by(key.addr, dl) {
         Ok(f) => f
         Err(e) => { return Err(postgres.error(if e.kind == ioerror.TimedOut { postgres.Timeout } else { postgres.Io }, e.message)) }
@@ -934,7 +934,7 @@ impl Conn {
 
 // ------------------------------------------------------------------------------- connecting
 
-fn open(cfg: postgres.Config, dl: time.Deadline) -> Result[Conn, postgres.Error] uses net, io, clock, fs {
+private fn open(cfg: postgres.Config, dl: time.Deadline) -> Result[Conn, postgres.Error] uses net, io, clock, fs {
     let addrs = secure.resolve(cfg.host.copy(), cfg.port, dl)?
     let (link, addr) = secure.dial(addrs, dl)?
     let mut c = new_conn(link, addr, cfg)
@@ -965,7 +965,7 @@ fn open(cfg: postgres.Config, dl: time.Deadline) -> Result[Conn, postgres.Error]
 /// Connects: resolves `cfg.host`, opens the socket, negotiates TLS per `cfg.sslmode`,
 /// authenticates and reads the server's startup parameters. `dl` and `cfg.connect_timeout_ms` (the
 /// earlier of the two) bound all of it.
-pub fn connect(cfg: postgres.Config, dl: time.Deadline) -> Result[Conn, postgres.Error] uses net, io, clock, fs {
+fn connect(cfg: postgres.Config, dl: time.Deadline) -> Result[Conn, postgres.Error] uses net, io, clock, fs {
     let by = time.after_ms(cfg.connect_timeout_ms).earlier(dl)
     let mut c = open(cfg, by)?
     match c.handshake(cfg.password, by) {
@@ -979,7 +979,7 @@ pub fn connect(cfg: postgres.Config, dl: time.Deadline) -> Result[Conn, postgres
 
 // ----------------------------------------------------------------------------- transactions
 
-fn trap_error(m: String) -> postgres.Error {
+private fn trap_error(m: String) -> postgres.Error {
     let mut e = postgres.fail(postgres.Closed, "the function trapped; the connection was closed and the server rolls the transaction back")
     e.detail = m
     e
@@ -990,7 +990,7 @@ fn trap_error(m: String) -> postgres.Error {
 /// the server roll back; the result is a `Closed` error whose `detail` is the trap's message). Inside
 /// a transaction already open, a SAVEPOINT stands for BEGIN, so calls nest. `f` gets the
 /// connection and runs statements on it as usual.
-pub fn transaction[T](inout c: Conn, dl: time.Deadline, f: fn(inout Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
+fn transaction[T](inout c: Conn, dl: time.Deadline, f: fn(inout Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
     c.check_ready()?
     let nested = c.in_transaction()
     let mut sp = String.from("")
