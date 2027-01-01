@@ -19,7 +19,7 @@
 ## Get started
 
 ```sh
-eider add postgres --git https://github.com/eider-lang/eider-postgres.git --version 0.13.0
+eider add postgres --git https://github.com/eider-lang/eider-postgres.git --version 0.14.0
 ```
 
 This grants the package `clock`, `fs`, `io` and `net`: the network, deadlines, and files for certificates. Then `import postgres` and
